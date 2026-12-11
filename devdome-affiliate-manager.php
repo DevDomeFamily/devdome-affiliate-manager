@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DevDome Affiliate Manager
  * Description: Amazon affiliate link management: auto-tagging, geo-localization, dead-link recovery, link-health monitoring, keyword auto-linking, click protection, and WooCommerce support.
- * Version: 1.1.8
+ * Version: 1.2.0
  * Author: DevDome
  * Author URI: https://devdome.com
  * Text Domain: devdome-affiliate-manager
@@ -20,7 +20,7 @@ if ( file_exists( __DIR__ . '/wporg-build.php' ) ) {
 	require __DIR__ . '/wporg-build.php';
 }
 
-define('DEVDAFFI_VERSION', '1.1.8' );
+define('DEVDAFFI_VERSION', '1.2.0' );
 define( 'DEVDAFFI_FILE', __FILE__ );
 define( 'DEVDAFFI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'DEVDAFFI_URL', plugin_dir_url( __FILE__ ) );
@@ -125,6 +125,35 @@ add_filter( 'devdcorev1_suite_report_sections', function ( $s ) {
 // S4: cache the heavy click totals once a day (DEVDAFFI_Clicks getters are DB queries —
 // never run on the hub render). The tiles above read the cached option.
 add_action( 'devdaffi_hub_summary', 'devdaffi_compute_hub_summary' );
+// A new connect forgets the stored "the service refused this token": the reconnect keeps the same token, so the
+// hourly Radar check stayed off for up to a day after the owner had connected again.
+add_action( 'devdcorev1_connected', function () {
+	delete_option( 'devdaffi_svc_refused' );
+} );
+// Geo routing reads the stored connection verdict only (a visitor's click never waits for the account server). This
+// background event, queued by such a click when the verdict is old, asks the account server and stamps a fresh "yes":
+// a site unlinked on the account side stops sending visitor IP addresses once it has run.
+// (Two hooks, one job: devdaffi_conn_refresh is queued by a click and runs at once, devdaffi_conn_renew is the
+// 12-hourly renewal. On one hook the waiting renewal kept a click from queueing its immediate check.)
+$devdaffi_conn_check = function () {
+	if ( ! function_exists( 'devdcorev1_connection_state' ) ) {
+		return;
+	}
+	$devdaffi_st = devdcorev1_connection_state( false, false ); // the check only: no identity reset from a background event
+	if ( is_array( $devdaffi_st ) && ! empty( $devdaffi_st['ok'] ) ) {
+		update_option( 'devdaffi_conn_seen', time(), false );
+		// While geo routing is on, the "yes" is confirmed again before it grows old: a site with a click every few days
+		// would otherwise find it expired at every click and never route one.
+		if ( ! empty( DEVDAFFI_Settings::get()['geo_enabled'] ) && ! wp_next_scheduled( 'devdaffi_conn_renew' ) ) {
+			wp_schedule_single_event( time() + 12 * HOUR_IN_SECONDS, 'devdaffi_conn_renew' );
+		}
+	} else {
+		delete_option( 'devdaffi_conn_seen' );
+	}
+};
+add_action( 'devdaffi_conn_refresh', $devdaffi_conn_check );
+add_action( 'devdaffi_conn_renew', $devdaffi_conn_check );
+unset( $devdaffi_conn_check );
 function devdaffi_compute_hub_summary() {
 	if ( ! class_exists( 'DEVDAFFI_Clicks' ) ) {
 		return;
@@ -201,6 +230,8 @@ register_deactivation_hook( __FILE__, function () {
 	flush_rewrite_rules();
 	DEVDAFFI_Scanner::unschedule_cron();
 	wp_clear_scheduled_hook( 'devdaffi_hub_summary' ); // scheduled without args on admin_init (round 3)
+	wp_clear_scheduled_hook( 'devdaffi_conn_refresh' );
+	wp_clear_scheduled_hook( 'devdaffi_conn_renew' );
 } );
 
 add_action( 'plugins_loaded', function () {
@@ -244,7 +275,7 @@ function devdaffi_go_url( $u = '' ) {
 
 add_action( 'wp_enqueue_scripts', function () {
 	wp_register_script( 'devdaffi-front', DEVDAFFI_URL . 'assets/front.js', array(), DEVDAFFI_VERSION, true );
-	$excluded = is_singular() && DEVDAFFI_Rewriter::is_excluded( get_the_ID() );
+	$excluded = ( is_singular() && DEVDAFFI_Rewriter::is_excluded( get_the_ID() ) ) || DEVDAFFI_Rewriter::is_excluded_archive(); // an excluded category page too: its sidebar and description links are not sent through /go
 	$mobile   = DEVDAFFI_Settings::get()['mobile_app'];
 	wp_localize_script( 'devdaffi-front', 'DEVDAFFI', array(
 		'go'       => devdaffi_go_url(),

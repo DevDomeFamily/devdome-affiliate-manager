@@ -36,6 +36,7 @@ class DEVDAFFI_Settings {
 				'posts'        => array(),
 				'pages'        => array(),
 				'cats'         => array(),
+				'cat_urls'     => array(), // the category's own address only; the posts in it keep their tagging
 				'except_posts' => array(),
 				'except_pages' => array(),
 			),
@@ -145,7 +146,7 @@ class DEVDAFFI_Settings {
 
 	/** Lists that replace the stored list as a whole when passed. */
 	public static function list_paths() {
-		return array( 'tags', 'auto_linker.rules', 'exclusions.posts', 'exclusions.pages', 'exclusions.cats', 'exclusions.except_posts', 'exclusions.except_pages' );
+		return array( 'tags', 'auto_linker.rules', 'exclusions.posts', 'exclusions.pages', 'exclusions.cats', 'exclusions.cat_urls', 'exclusions.except_posts', 'exclusions.except_pages' );
 	}
 
 	/** Strict boolean: true/false, 1/0, "1"/"0", "true"/"false", "yes"/"no", "on"/"off"; null for anything else (an empty string too, round 1). */
@@ -393,6 +394,7 @@ class DEVDAFFI_Settings {
 			'posts'        => self::int_list( $ex['posts'] ?? array() ),
 			'pages'        => self::int_list( $ex['pages'] ?? array() ),
 			'cats'         => self::int_list( $ex['cats'] ?? array() ),
+			'cat_urls'     => self::int_list( $ex['cat_urls'] ?? array() ),
 			'except_posts' => self::int_list( $ex['except_posts'] ?? array() ),
 			'except_pages' => self::int_list( $ex['except_pages'] ?? array() ),
 		);

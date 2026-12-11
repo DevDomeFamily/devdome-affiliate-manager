@@ -286,6 +286,22 @@ class DEVDAFFI_Go {
 		if ( '' === $ip ) {
 			return '';
 		}
+		// Not connected (never, or after a Disconnect): the visitor's IP is not sent to DevDome. The stored answer
+		// only: no remote check and no identity rewrite from a visitor's click.
+		$conn = get_option( 'devdcorev1_conn_state', array() ); // the stored verdict itself: the core's reader can ask the account server when its cache is old, a visitor's click never waits for that
+		if ( ! is_array( $conn ) || empty( $conn['ok'] ) || '' === (string) get_option( 'devdcorev1_site_token', '' ) ) {
+			return '';
+		}
+		// The stored "yes" is only as good as its last check. When the core's own check mark has run out, a background
+		// event asks the account server again; until a "yes" has been confirmed within the last day, no IP is sent
+		// (a site unlinked on the account side must not keep sending them).
+		$checked = (bool) get_transient( 'devdcorev1_conn_checked' );
+		if ( ! $checked && ! wp_next_scheduled( 'devdaffi_conn_refresh' ) ) {
+			wp_schedule_single_event( time(), 'devdaffi_conn_refresh' );
+		}
+		if ( ! $checked && ( time() - (int) get_option( 'devdaffi_conn_seen', 0 ) ) > DAY_IN_SECONDS ) {
+			return '';
+		}
 
 		// Stores we hold an enabled tag for — the only ones the server may target.
 		$covered = array();

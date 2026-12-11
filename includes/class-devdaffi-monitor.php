@@ -136,14 +136,16 @@ class DEVDAFFI_Monitor {
 	 *
 	 * @return array<string,array{0:string,1:int}>|null asin => [status, http_code]; null = no usable answer (nothing is written)
 	 */
-	private static function check_via_server( $items ) {
+	private static function check_via_server( $items, $asked = false ) {
 		$out  = array();
 		// 21 Oct 2026: a site whose token the service refused (401) kept asking every hour for ever (test1 / test3
 		// produced 80-100 refused calls a day). After a 401 the batch is skipped until the stored token changes
 		// (a reconnect) or a day has passed, so a disconnected site re-tests once a day, not hourly.
 		$token_now = sha1( (string) get_option( 'devdcorev1_site_token', '' ) );
 		$refused   = get_option( 'devdaffi_svc_refused', array() );
-		if ( is_array( $refused ) && isset( $refused['token'], $refused['at'] ) && $refused['token'] === $token_now && ( time() - (int) $refused['at'] ) < DAY_IN_SECONDS ) {
+		// $asked: the owner pressed a check himself. That one always asks (a reconnect keeps the same token, so the
+		// stored refusal used to block even his own check for up to a day).
+		if ( ! $asked && is_array( $refused ) && isset( $refused['token'], $refused['at'] ) && $refused['token'] === $token_now && ( time() - (int) $refused['at'] ) < DAY_IN_SECONDS ) {
 			return null;
 		}
 		$resp = wp_remote_post( self::API . '/check-batch', array(
@@ -543,7 +545,7 @@ class DEVDAFFI_Monitor {
 				$domain  = preg_replace( '/[^a-z0-9.]/', '', strtolower( (string) $r['domain'] ) );
 				$items[] = array( 'asin' => $r['asin'], 'domain' => $domain ? $domain : 'amazon.com' );
 			}
-			$res = self::check_via_server( $items ); // seconds: whatever happened to the run meanwhile wins below
+			$res = self::check_via_server( $items, true ); // the owner's own Check Now. seconds: whatever happened to the run meanwhile wins below
 			$n   = is_array( $res ) ? self::store_results( $rows, $res ) : 0; // the answers are real, they are kept whatever the run's fate
 			$no_answer = array();
 			foreach ( $rows as $r ) {
@@ -700,7 +702,7 @@ class DEVDAFFI_Monitor {
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- constant table; prepared value.
 		$domain = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(domain) FROM $index WHERE asin = %s", $asin ) );
 		$domain = $domain ? preg_replace( '/[^a-z0-9.]/', '', strtolower( $domain ) ) : 'amazon.com';
-		$results = self::check_via_server( array( array( 'asin' => $asin, 'domain' => $domain ? $domain : 'amazon.com' ) ) );
+		$results = self::check_via_server( array( array( 'asin' => $asin, 'domain' => $domain ? $domain : 'amazon.com' ) ), true );
 		if ( ! is_array( $results ) || ! isset( $results[ $asin ] ) ) {
 			$prev = self::status_of( $asin );
 			return '' !== $prev ? $prev : 'unknown'; // no answer: the stored status stays, nothing is written (round 1)

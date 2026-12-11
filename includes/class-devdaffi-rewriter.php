@@ -63,6 +63,18 @@ class DEVDAFFI_Rewriter {
 	}
 
 	/**
+	 * Is the page being shown the own archive page of a category excluded as a URL ("Exclude Category URL")?
+	 * The queried term id itself is compared: is_category( $ids ) also matches a category whose NAME or slug is that number.
+	 */
+	public static function is_excluded_archive() {
+		$ex = DEVDAFFI_Settings::get()['exclusions'] ?? array();
+		if ( empty( $ex['cat_urls'] ) || ! did_action( 'wp' ) || ! is_category() ) {
+			return false;
+		}
+		return in_array( (int) get_queried_object_id(), array_map( 'intval', (array) $ex['cat_urls'] ), true );
+	}
+
+	/**
 	 * Is this post/page excluded from affiliate tagging?
 	 * Explicit post/page exclusion always wins; otherwise a post is excluded if
 	 * one of its categories is excluded, unless the post is an exception.
@@ -74,6 +86,12 @@ class DEVDAFFI_Rewriter {
 		}
 		$ex = DEVDAFFI_Settings::get()['exclusions'] ?? array();
 		$type = get_post_type( $post_id );
+
+		// "Exclude Category URL": only the category's own page is excluded. A post of that category shown anywhere
+		// else keeps its tagging (the whole category is the separate list 'cats').
+		if ( self::is_excluded_archive() ) {
+			return true;
+		}
 
 		if ( 'page' === $type ) {
 			return in_array( $post_id, $ex['pages'] ?? array(), true );

@@ -2,13 +2,13 @@
 Contributors: devdome
 Tags: amazon affiliate, amazon associates, amazon affiliate plugin, amazon affiliate links, affiliate links
 Requires at least: 6.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.1.8
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Amazon Affiliate WordPress Plugin: tag Amazon affiliate links, check Amazon product links, replace dead ASINs, earn commission as an Amazon Associate.
+Free Amazon Affiliate WordPress Plugin: tag Amazon affiliate links, check Amazon product links, replace dead ASINs, earn Amazon Associate commission.
 
 == Description ==
 
@@ -226,6 +226,19 @@ Yes. Use `[devdaffi_button asin="YOUR_ASIN"]`, or `[devdaffi_button]` with a fix
 
 == Changelog ==
 
+= 1.2.0 =
+* Shared DevDome library 1.7.18.
+* Exclude Category URL excludes the category's own page only: posts of that category keep their tags. Exclude Entire Category is unchanged. A category excluded with an older version stays excluded as a whole until you pick it again.
+* Geo-localization sends a visitor IP address only while the site is connected and the connection was confirmed within the last day.
+* Check Now always asks the service, also right after a reconnect.
+* The dropdowns on the Product Importer screen take the option you click.
+* Removing an assignment that an item has through its category asks first, because it takes the whole category off the tag.
+* Reset clicks on a row whose affiliate ID was changed asks you to save first.
+* The content search in the exclusions dialog works on sites with plain permalinks.
+* Assigned targets and exclusions show their names on sites with plain permalinks.
+* After deleting a tag or a rule the screen keeps its place.
+* Deleting the plugin removes one more of its stored options.
+
 = 1.1.8 =
 
 * Shared DevDome library 1.7.17: the connect beacon's flood guard counts an IPv6 visitor per /64 network, and the one-click install of another DevDome plugin verifies the downloaded package against the published checksum before installing.
@@ -360,6 +373,9 @@ Link Radar: the Check Now button is back in the Stock & 404 Monitor section (it 
 * Geo-localization, click protection, mobile app opener, link monitor.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Exclude Category URL now excludes the category page only, geo-localization needs a confirmed connection, and the shared DevDome library 1.7.18.
 
 = 1.1.8 =
 Shortlink endpoint hardening and shared DevDome library 1.7.16. Links and tags are unaffected.

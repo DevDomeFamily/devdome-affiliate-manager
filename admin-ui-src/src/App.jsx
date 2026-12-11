@@ -121,21 +121,30 @@ const rulesToRuleValues = (rules = {}) => [
 ];
 
 // Exclusions (UI globalExclusions/globalExcludedTrees/globalExceptions) ↔ backend
-// exclusions{posts,pages,cats,except_posts,except_pages}.
+// exclusions{posts,pages,cats,cat_urls,except_posts,except_pages}. cats = the whole category (tree), cat_urls = the
+// category's own page only.
+// A press outside `el`? Inside a shadow root (the Product Importer screen) a document listener gets the host as
+// e.target, so the real path of the event is read; contains() alone closed every menu before its option was taken.
+const pressedOutside = (el, e) => {
+  if (!el) return false;
+  const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+  return !(path.includes(el) || el.contains(e.target));
+};
 const splitVal = (v) => {
   const i = String(v).indexOf(':');
   return i < 0 ? [null, 0] : [v.slice(0, i), parseInt(v.slice(i + 1), 10) || 0];
 };
 const exclusionsToBackend = (excl = [], trees = [], exc = []) => {
-  const out = { posts: [], pages: [], cats: [], except_posts: [], except_pages: [] };
-  excl.forEach(v => { const [k, id] = splitVal(v); if (!id) return; if (k === 'post') out.posts.push(id); else if (k === 'page') out.pages.push(id); else if (k === 'post_cat') out.cats.push(id); });
+  const out = { posts: [], pages: [], cats: [], cat_urls: [], except_posts: [], except_pages: [] };
+  excl.forEach(v => { const [k, id] = splitVal(v); if (!id) return; if (k === 'post') out.posts.push(id); else if (k === 'page') out.pages.push(id); else if (k === 'post_cat') out.cat_urls.push(id); });
   trees.forEach(v => { const [k, id] = splitVal(v); if (id && k === 'post_cat') out.cats.push(id); });
   exc.forEach(v => { const [k, id] = splitVal(v); if (!id) return; if (k === 'post') out.except_posts.push(id); else if (k === 'page') out.except_pages.push(id); });
   out.cats = Array.from(new Set(out.cats));
+  out.cat_urls = Array.from(new Set(out.cat_urls));
   return out;
 };
 const backendToExclusions = (ex = {}) => ({
-  globalExclusions: [...(ex.posts || []).map(i => `post:${i}`), ...(ex.pages || []).map(i => `page:${i}`)],
+  globalExclusions: [...(ex.posts || []).map(i => `post:${i}`), ...(ex.pages || []).map(i => `page:${i}`), ...(ex.cat_urls || []).map(i => `post_cat:${i}`)],
   globalExcludedTrees: (ex.cats || []).map(i => `post_cat:${i}`),
   globalExceptions: [...(ex.except_posts || []).map(i => `post:${i}`), ...(ex.except_pages || []).map(i => `page:${i}`)],
 });
@@ -241,7 +250,7 @@ const CheckboxDropdown = React.memo(({ label, icon: Icon, children, tooltip, com
 
   useEffect(() => {
     const handleClickOutside = (e) => { 
-        if (ref.current && !ref.current.contains(e.target)) setIsOpen(false); 
+        if (pressedOutside(ref.current, e)) setIsOpen(false); 
     };
     if (isOpen) {
         document.addEventListener('mousedown', handleClickOutside);
@@ -459,7 +468,7 @@ const MatchTypeDropdown = React.memo(({ value, onChange }) => {
   const ref = useRef(null);
   
   useEffect(() => {
-    const handleClickOutside = (e) => { if (ref.current && !ref.current.contains(e.target)) setIsOpen(false); };
+    const handleClickOutside = (e) => { if (pressedOutside(ref.current, e)) setIsOpen(false); };
     if (isOpen) {
         document.addEventListener('mousedown', handleClickOutside);
         if (ref.current) {
@@ -508,7 +517,7 @@ const ActionGroup = React.memo(({ item, isSelected, isCurrentInherited, isUsedEl
   const [openUpwards, setOpenUpwards] = useState(false);
   
   useEffect(() => {
-      const handleClickOutside = (e) => { if (ref.current && !ref.current.contains(e.target)) setIsOpen(false); };
+      const handleClickOutside = (e) => { if (pressedOutside(ref.current, e)) setIsOpen(false); };
       if (isOpen) {
           document.addEventListener('mousedown', handleClickOutside);
           if (ref.current) {
@@ -529,8 +538,8 @@ const ActionGroup = React.memo(({ item, isSelected, isCurrentInherited, isUsedEl
   const handleRemoveAssignment = (e) => {
       e.stopPropagation();
       if (isSelected) onRemove(item.value); 
-      else if (isCurrentInherited) onRemove(item.parentCategory); 
-      else if (isCategoryMatch) onRemoveFromOther(item.parentCategory, usageInfo.ruleId); 
+      else if (isCurrentInherited) { if (!window.confirm('This item has the tag through its category. Removing the assignment takes the whole category off this tag, for every post in it. Continue?')) return; onRemove(item.parentCategory); } 
+      else if (isCategoryMatch) { if (!window.confirm(`This item has ${allRules.find(r => r.id === usageInfo.ruleId) ? 'the tag ' + getRuleTooltip(usageInfo.ruleId) : 'another tag'} through its category. Removing the assignment takes the whole category off that tag, for every post in it. Continue?`)) return; onRemoveFromOther(item.parentCategory, usageInfo.ruleId); } 
       else onRemoveFromOther(item.value, usageInfo.ruleId);
       setIsOpen(false);
   };
@@ -579,7 +588,7 @@ const AutoLinkTagDropdown = React.memo(({ value, onChange, allRules }) => {
     const ref = useRef(null);
 
     useEffect(() => {
-        const handleClickOutside = (e) => { if (ref.current && !ref.current.contains(e.target)) setIsOpen(false); };
+        const handleClickOutside = (e) => { if (pressedOutside(ref.current, e)) setIsOpen(false); };
         if (isOpen) {
             document.addEventListener('mousedown', handleClickOutside);
             if (ref.current) {
@@ -636,7 +645,7 @@ const SearchableDropdown = React.memo(({ options, onSelect, onBulkSelect, onBulk
 
   useEffect(() => {
     const handleClickOutside = (e) => { 
-        if (containerRef.current && !containerRef.current.contains(e.target)) { setIsOpen(false); setBulkSelected([]); } 
+        if (pressedOutside(containerRef.current, e)) { setIsOpen(false); setBulkSelected([]); } 
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
@@ -732,7 +741,9 @@ const SearchableDropdown = React.memo(({ options, onSelect, onBulkSelect, onBulk
       const isTreeExcluded = globalExcludedTrees.includes(item.value);
       const isParentTreeExcluded = item.parentCategory && globalExcludedTrees.includes(item.parentCategory);
       const isException = globalExceptions.includes(item.value);
-      const isEffectivelyExcluded = isExplicitlyExcluded || ((isTreeExcluded || isParentTreeExcluded) && !isException);
+      // A category excluded as a URL only (its own page) still gives its posts their tag: it stays pickable.
+      const isUrlOnlyCat = isExplicitlyExcluded && !isTreeExcluded && String(item.value).indexOf('post_cat:') === 0;
+      const isEffectivelyExcluded = (isExplicitlyExcluded && !isUrlOnlyCat) || ((isTreeExcluded || isParentTreeExcluded) && !isException);
 
       const isSelected = selectedValues.includes(item.value);
       const isCurrentInherited = currentInherited.includes(item.value);
@@ -1259,6 +1270,7 @@ export default function App({ suiteMode = false } = {}) {
   // Other sections (auto-linker/scanner/etc.) have no backend yet.
   const savedDefaultTag = useRef('');
   const savedAffiliateIds = useRef([]); // affiliate ids as loaded: a changed id loses its click rows on save (round 6)
+  const savedIdOfRow = useRef({}); // row id => its affiliate id as stored: the counts on screen belong to that id
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
   const [loaded, setLoaded] = useState(false); // settings fetched? (block Save until then)
   const [, setContentReady] = useState(0); // bump to re-render after targetOptions loads
@@ -1275,6 +1287,7 @@ export default function App({ suiteMode = false } = {}) {
         if (!data || typeof data !== 'object' || !Array.isArray(data.tags)) throw new Error('settings shape');
         savedDefaultTag.current = data.default_tag || '';
         savedAffiliateIds.current = (Array.isArray(data.tags) ? data.tags : []).map(t => String(t.affiliate_id || '')).filter(Boolean);
+        savedIdOfRow.current = {}; (Array.isArray(data.tags) ? data.tags : []).forEach((t, i) => { savedIdOfRow.current[String(t.id || i + 1)] = String(t.affiliate_id || ''); });
         setReplaceUnfinished(Array.isArray(data.replace_unfinished) ? data.replace_unfinished : []);
         const lo = data.link_options || {};
         const tags = Array.isArray(data.tags) ? data.tags : [];
@@ -1371,7 +1384,7 @@ export default function App({ suiteMode = false } = {}) {
         const selected = [...exc.globalExclusions, ...exc.globalExcludedTrees, ...exc.globalExceptions];
         tags.forEach(t => selected.push(...rulesToRuleValues(t.rules)));
         if (selected.length) {
-          fetch(`${cfg.rest}content/resolve?ids=${encodeURIComponent(selected.join(','))}`, { headers })
+          fetch(restQuery(cfg.rest, 'content/resolve', 'ids=' + encodeURIComponent(selected.join(','))), { headers }) // restQuery: on plain permalinks a second "?" answered rest_no_route and the assigned lists showed raw ids
             .then(r => r.json())
             .then(d => { if (d && Array.isArray(d.items)) { cacheItems(d.items); setContentReady(c => c + 1); } })
             .catch(() => {}); // labels are cosmetic; the settings are loaded
@@ -1484,7 +1497,7 @@ export default function App({ suiteMode = false } = {}) {
       body: JSON.stringify(payload),
     })
       .then(r => { if (!r.ok) throw new Error('save failed'); return r.json(); })
-      .then(d => { if (!d || d.saved !== true) throw new Error('save not confirmed'); savedAffiliateIds.current = keptIds; setSaveState('saved'); setTimeout(() => setSaveState('idle'), 2000); }) // the server says saved only after a read-back (round 1)
+      .then(d => { if (!d || d.saved !== true) throw new Error('save not confirmed'); savedAffiliateIds.current = keptIds; savedIdOfRow.current = {}; (Array.isArray(d.tags) ? d.tags : []).forEach((t, i) => { savedIdOfRow.current[String(t.id || i + 1)] = String(t.affiliate_id || ''); }); /* the ids as the server stored them (it strips characters an id cannot hold) */ setSaveState('saved'); setTimeout(() => setSaveState('idle'), 2000); }) // the server says saved only after a read-back (round 1)
       .catch(() => { setSaveState('error'); setTimeout(() => setSaveState('idle'), 3000); });
   }, [formData, loaded]);
 
@@ -1776,7 +1789,7 @@ export default function App({ suiteMode = false } = {}) {
       const targetRule = rules[idx + 1] || rules[idx - 1];
       if (targetY !== null && targetRule) {
           setTimeout(() => {
-              const newBtn = document.querySelector(`#autolink-rule-${targetRule.id} button[title="Delete Rule"]`);
+              const newBtn = document.querySelector(`#autolink-rule-${targetRule.id} button[title="Delete rule"]`);
               if (newBtn) {
                   const scrollDiff = newBtn.getBoundingClientRect().top - targetY;
                   if (scrollDiff !== 0) window.scrollBy({ top: scrollDiff, behavior: 'instant' });
@@ -1858,7 +1871,7 @@ export default function App({ suiteMode = false } = {}) {
       const targetRule = rules[idx + 1] || rules[idx - 1];
       if (targetY !== null && targetRule) {
           setTimeout(() => {
-              const newBtn = document.querySelector(`#tag-rule-${targetRule.id} button[title="Delete Tag"]`);
+              const newBtn = document.querySelector(`#tag-rule-${targetRule.id} button[title="Delete tag"]`);
               if (newBtn) {
                   const scrollDiff = newBtn.getBoundingClientRect().top - targetY;
                   if (scrollDiff !== 0) window.scrollBy({ top: scrollDiff, behavior: 'instant' });
@@ -1912,7 +1925,10 @@ export default function App({ suiteMode = false } = {}) {
     setFormData(prev => {
         // Excluding a target drops it from every tag's rule list (round 3): say so before it happens.
         const affected = mode === 'tree' ? [item.value, ...targetOptions.filter(t => t.parentCategory === item.value).map(t => t.value)] : [item.value];
-        const assigned = (prev.btn1AffiliateRules || []).some(r => (r.ruleValues || []).some(v => affected.includes(v))); // round 4: a child of the category counts too
+        // "Exclude Category URL" excludes the category's own page only: its posts keep the tag the category gives them,
+        // so the category stays in the tag rules.
+        const urlOnlyCat = mode === 'url' && String(item.value).indexOf('post_cat:') === 0;
+        const assigned = !urlOnlyCat && (prev.btn1AffiliateRules || []).some(r => (r.ruleValues || []).some(v => affected.includes(v))); // round 4: a child of the category counts too
         const excluding = (mode === 'url' && !(prev.globalExclusions || []).includes(item.value)) || (mode === 'tree' && !(prev.globalExcludedTrees || []).includes(item.value));
         if (assigned && excluding && !window.confirm('This target is assigned to a tag rule. Excluding it removes it from those rules (not restored when you un-exclude). Continue?')) return prev;
         let exclusions = [...(prev.globalExclusions || [])];
@@ -1943,7 +1959,7 @@ export default function App({ suiteMode = false } = {}) {
             } else {
                 exclusions.push(item.value);
                 exceptions = exceptions.filter(v => v !== item.value);
-                rules = rules.map(r => ({ ...r, ruleValues: (r.ruleValues || []).filter(v => v !== item.value) }));
+                if (!urlOnlyCat) rules = rules.map(r => ({ ...r, ruleValues: (r.ruleValues || []).filter(v => v !== item.value) }));
             }
         } else if (mode === 'exception') {
             if (exceptions.includes(item.value)) {
@@ -2043,7 +2059,7 @@ export default function App({ suiteMode = false } = {}) {
       if (!cfg || !exclusionModalType || exclusionTab === 'excluded') return;
       const ctrl = new AbortController();
       const h = setTimeout(() => {
-          const url = `${cfg.rest}content?q=${encodeURIComponent(exclusionSearch)}&type=${encodeURIComponent(exclusionTypeFilter)}&page=${exclusionCurrentPage}`;
+          const url = `${cfg.rest}content${cfg.rest.indexOf('?') >= 0 ? '&' : '?'}q=${encodeURIComponent(exclusionSearch)}&type=${encodeURIComponent(exclusionTypeFilter)}&page=${exclusionCurrentPage}`;
           fetch(url, { headers: { 'X-WP-Nonce': cfg.nonce }, signal: ctrl.signal })
             .then(r => r.json())
             .then(d => { if (!d || !Array.isArray(d.items)) return; cacheItems(d.items); setModalSrv({ items: d.items, counts: d.counts || {}, total: d.total || d.items.length }); })
@@ -2330,7 +2346,7 @@ export default function App({ suiteMode = false } = {}) {
                                               {(rule.clicks > 0) && (
                                                   <button 
                                                       type="button" 
-                                                      onClick={(e) => { e.stopPropagation(); handleResetRowClicks(rule.affiliateId, () => { handleRuleChange(1, rule.id, 'clicks', 0); handleRuleChange(1, rule.id, 'visitors', 0); }); }} 
+                                                      onClick={(e) => { e.stopPropagation(); if (savedIdOfRow.current[String(rule.id)] !== String(rule.affiliateId || '').trim()) { window.alert('The affiliate ID of this row was changed. Save first, then reset its clicks.'); return; } handleResetRowClicks(rule.affiliateId, () => { handleRuleChange(1, rule.id, 'clicks', 0); handleRuleChange(1, rule.id, 'visitors', 0); }); }} 
                                                       className="text-white/70 hover:text-white ml-0.5 shrink-0 flex items-center transition-colors focus:outline-none" 
                                                       title="Reset clicks"
                                                   >
@@ -3660,12 +3676,13 @@ export default function App({ suiteMode = false } = {}) {
                                          const exclusions = new Set(prev.globalExclusions || []); 
                                          const exceptions = new Set(prev.globalExceptions || []);
                                          let rules = [...prev.btn1AffiliateRules];
-                                         const hit = rules.some(r => (r.ruleValues || []).some(v => exclusionSelectedItems.includes(v)));
+                                         const isCat = v => String(v).indexOf('post_cat:') === 0; // a category excluded as a URL keeps its tag rules
+                                         const hit = rules.some(r => (r.ruleValues || []).some(v => !isCat(v) && exclusionSelectedItems.includes(v)));
                                          if (hit && !window.confirm('Some of these targets are assigned to tag rules. Excluding them removes them from those rules (not restored when you un-exclude). Continue?')) return prev; // round 4
                                          exclusionSelectedItems.forEach(val => { 
                                             exclusions.add(val);
                                             exceptions.delete(val);
-                                            rules = rules.map(r => ({ ...r, ruleValues: (r.ruleValues || []).filter(v => v !== val) })); 
+                                            if (!isCat(val)) rules = rules.map(r => ({ ...r, ruleValues: (r.ruleValues || []).filter(v => v !== val) })); 
                                          });
                                          return { ...prev, globalExclusions: [...exclusions], globalExceptions: [...exceptions], btn1AffiliateRules: rules };
                                      }); 
@@ -3690,7 +3707,7 @@ export default function App({ suiteMode = false } = {}) {
                                          exclusionSelectedItems.forEach(val => {
                                              if (getOptionData(val)?.type.includes('Category')) {
                                                  excludedTrees.add(val);
-                                                 exclusions.delete(val);
+                                                 exclusions.add(val); // the whole category includes its own page, as the single "Exclude Entire Category" does: an explicit URL exclusion is never dropped here
                                                  const children = targetOptions.filter(t => t.parentCategory === val).map(t => t.value);
                                                  exceptions = exceptions.filter(v => v !== val && !children.includes(v)); // round 7: the category itself leaves the exceptions too
                                                  rules = rules.map(r => ({ ...r, ruleValues: (r.ruleValues || []).filter(v => v !== val && !children.includes(v)) }));
